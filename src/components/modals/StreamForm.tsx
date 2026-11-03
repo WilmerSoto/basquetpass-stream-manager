@@ -203,6 +203,7 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
                           {...controllerField}
                           placeholder="# Ej: 100"
                           aria-invalid={fieldState.invalid}
+                          autoComplete="off"
                         />
                         {fieldState.error && (
                           <FieldError errors={[fieldState.error]} />
@@ -221,6 +222,7 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
                           type="url"
                           placeholder="https://..."
                           aria-invalid={fieldState.invalid}
+                          autoComplete="off"
                         />
                         {fieldState.error && (
                           <FieldError errors={[fieldState.error]} />

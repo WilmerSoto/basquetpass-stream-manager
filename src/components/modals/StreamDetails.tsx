@@ -86,9 +86,11 @@ export default function StreamDetails() {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => handleCopy(streamForInfo?.link ?? "", "ip-link")}
+                onClick={() =>
+                  handleCopy(streamForInfo?.vmIp ?? "", "vmIp-link")
+                }
               >
-                {copiedId === "ip-link" ? (
+                {copiedId === "vmIp-link" ? (
                   <>
                     <Check className="h-4 w-4 text-green-500" />
                     <span>Copiado!</span>
