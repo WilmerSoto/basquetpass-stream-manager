@@ -6,6 +6,7 @@ interface StreamStore {
   streams: Stream[];
   addStream: (stream: Omit<Stream, "id">) => void;
   updateStream: (id: string, updateData: Partial<Omit<Stream, "id">>) => void;
+  moveStream: (id: string, targetId: string) => void;
   removeStream: (id: string) => void;
   clearAllStreams: () => void;
   getStreamById: (id: string) => Stream | undefined;
@@ -36,6 +37,18 @@ export const useStreamStore = create<StreamStore>()(
             stream.id === id ? { ...stream, ...updatedData } : stream,
           ),
         })),
+
+      moveStream: (id, targetId) =>
+        set((state) => {
+          const from = state.streams.findIndex((stream) => stream.id === id);
+          const to = state.streams.findIndex((stream) => stream.id === targetId);
+          if (from === -1 || to === -1 || from === to) return state;
+
+          const streams = [...state.streams];
+          const [stream] = streams.splice(from, 1);
+          streams.splice(to, 0, stream);
+          return { streams };
+        }),
 
       // D - DELETE
       removeStream: (id) =>
