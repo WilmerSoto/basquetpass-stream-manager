@@ -22,12 +22,21 @@ import {
 import { AR } from "country-flag-icons/react/3x2";
 import StreamScheduleBreakdown from "@/components/common/StreamScheduleBreakdown";
 import { Button } from "@/components/ui/button";
+import { getEncoderUrl, isEncoderUrl } from "@/utils/encoderUtils";
 
-interface StreamForm {
+type EncoderFormRow = Encoder & { resolvedNumber: string };
+
+const emptyEncoder: EncoderFormRow = {
+  number: "",
+  url: "",
+  resolvedNumber: "",
+};
+
+interface StreamFormValues {
   title: string;
   link?: string;
   startTime: string;
-  encoders?: Encoder[];
+  encoders: EncoderFormRow[];
   vmIp?: string;
 }
 
@@ -39,16 +48,23 @@ interface StreamFormsProps {
 export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
   const addStream = useStreamStore((state) => state.addStream);
   const updateStream = useStreamStore((state) => state.updateStream);
+  const encoderUrls = useStreamStore((state) => state.encoderUrls);
+  const initialEncoders = initialData?.encoderNumbers.map((number) => ({
+    number,
+    url: getEncoderUrl(encoderUrls, number) ?? "",
+    resolvedNumber: number,
+  }));
 
-  const { control, handleSubmit } = useForm<StreamForm>({
-    defaultValues: initialData ?? {
-      title: "",
-      link: "",
-      startTime: "18:00",
-      encoders: [{ number: "", url: "" }],
-      vmIp: "",
-    },
-  });
+  const { control, handleSubmit, getValues, setValue, clearErrors } =
+    useForm<StreamFormValues>({
+      defaultValues: {
+        title: initialData?.title ?? "",
+        link: initialData?.link ?? "",
+        startTime: initialData?.startTime ?? "18:00",
+        encoders: initialEncoders?.length ? initialEncoders : [emptyEncoder],
+        vmIp: initialData?.vmIp ?? "",
+      },
+    });
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -59,25 +75,33 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
     control,
     name: "startTime",
   });
+  const currentEncoders = useWatch({ control, name: "encoders" });
 
-  const onSubmit = (data: StreamForm) => {
+  const resolveEncoderNumber = (index: number) => {
+    const row = getValues(`encoders.${index}`);
+    const number = row.number.trim();
+    if (number === row.resolvedNumber) return;
+
+    const urlField = `encoders.${index}.url` as const;
+    setValue(urlField, getEncoderUrl(encoderUrls, number) ?? "", {
+      shouldDirty: true,
+    });
+    setValue(`encoders.${index}.resolvedNumber`, number);
+    clearErrors(urlField);
+  };
+
+  const onSubmit = ({ encoders, ...data }: StreamFormValues) => {
+    const stream = {
+      ...data,
+      encoders: encoders
+        .map(({ number, url }) => ({ number: number.trim(), url: url.trim() }))
+        .filter(({ number }) => number !== ""),
+    };
+
     if (initialData) {
-      updateStream(initialData.id, data);
+      updateStream(initialData.id, stream);
     } else {
-      const formattedEncoders: Encoder[] = (data.encoders ?? [])
-        .filter((e) => e.url.trim() !== "")
-        .map((e) => ({
-          number: e.number.trim(),
-          url: e.url.trim(),
-        }));
-
-      addStream({
-        title: data.title,
-        startTime: data.startTime,
-        link: data.link,
-        encoders: formattedEncoders,
-        vmIp: data.vmIp,
-      });
+      addStream(stream);
     }
 
     onClose?.();
@@ -86,7 +110,10 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
   return (
     <form
       id="form-stream"
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={(event) => {
+        fields.forEach((_, index) => resolveEncoderNumber(index));
+        void handleSubmit(onSubmit)(event);
+      }}
       className="font-mono"
     >
       <FieldGroup className="gap-4.5">
@@ -180,14 +207,16 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
                 variant="secondary"
                 size="sm"
                 className="border-primary w-48 border"
-                onClick={() => append({ number: "", url: "" })}
+                onClick={() => append(emptyEncoder)}
               >
                 <Plus />
                 Añadir encoder
               </Button>
             </FieldLegend>
             <FieldDescription className="px-4">
-              Info de los encoder(s) a usar. Número y link de configuración
+              Escribe primero el número del encoder. Al salir del campo podrás
+              ingresar o editar su URL. Los cambios se aplican a todos los
+              partidos que usan ese encoder.
             </FieldDescription>
             <FieldGroup className="gap-4 px-4">
               {/* .map genera una fila horizontal por cada encoder */}
@@ -197,13 +226,35 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
                   <Controller
                     name={`encoders.${index}.number`}
                     control={control}
+                    rules={{
+                      validate: (value, { encoders }) => {
+                        const number = value.trim();
+                        if (!number) {
+                          return (
+                            !encoders[index].url.trim() ||
+                            "Ingresa el número del encoder."
+                          );
+                        }
+                        return (
+                          encoders.findIndex(
+                            (encoder) => encoder.number.trim() === number,
+                          ) === index || "Este encoder ya está en el partido."
+                        );
+                      },
+                    }}
                     render={({ field: controllerField, fieldState }) => (
-                      <div className="border-primary w-32 rounded-md border">
+                      <div className="w-40">
                         <Input
                           {...controllerField}
+                          onBlur={() => {
+                            resolveEncoderNumber(index);
+                            controllerField.onBlur();
+                          }}
+                          aria-label={`Número del encoder ${index + 1}`}
                           placeholder="# Ej: 100"
                           aria-invalid={fieldState.invalid}
                           autoComplete="off"
+                          className="border-primary"
                         />
                         {fieldState.error && (
                           <FieldError errors={[fieldState.error]} />
@@ -215,20 +266,48 @@ export default function StreamForm({ onClose, initialData }: StreamFormsProps) {
                   <Controller
                     name={`encoders.${index}.url`}
                     control={control}
-                    render={({ field: controllerField, fieldState }) => (
-                      <div className="border-primary flex-1 rounded-md border">
-                        <Input
-                          {...controllerField}
-                          type="url"
-                          placeholder="https://..."
-                          aria-invalid={fieldState.invalid}
-                          autoComplete="off"
-                        />
-                        {fieldState.error && (
-                          <FieldError errors={[fieldState.error]} />
-                        )}
-                      </div>
-                    )}
+                    rules={{
+                      validate: (value, { encoders }) => {
+                        const url = value.trim();
+                        if (!url) {
+                          return (
+                            !encoders[index].number.trim() ||
+                            "Ingresa la URL del encoder."
+                          );
+                        }
+                        return (
+                          isEncoderUrl(url) ||
+                          "Ingresa una URL HTTP o HTTPS válida."
+                        );
+                      },
+                    }}
+                    render={({ field: controllerField, fieldState }) => {
+                      const row = currentEncoders[index];
+                      const number = row?.number.trim() ?? "";
+                      const isNumberResolved = number === row?.resolvedNumber;
+
+                      return (
+                        <div className="min-w-0 flex-1">
+                          <Input
+                            {...controllerField}
+                            value={
+                              isNumberResolved ? controllerField.value : ""
+                            }
+                            disabled={!number}
+                            readOnly={!isNumberResolved}
+                            inputMode="url"
+                            aria-label={`URL del encoder ${index + 1}`}
+                            placeholder="https://..."
+                            aria-invalid={fieldState.invalid}
+                            autoComplete="off"
+                            className="border-primary"
+                          />
+                          {fieldState.error && (
+                            <FieldError errors={[fieldState.error]} />
+                          )}
+                        </div>
+                      );
+                    }}
                   />
                   {/* Botón de eliminar fila */}
                   {fields.length > 1 && (

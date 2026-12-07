@@ -8,6 +8,6 @@ export interface Stream {
   title: string;
   link?: string;
   startTime: string;
-  encoders?: Encoder[];
+  encoderNumbers: string[];
   vmIp?: string;
 }

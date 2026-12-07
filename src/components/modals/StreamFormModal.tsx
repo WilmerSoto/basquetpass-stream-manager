@@ -37,6 +37,7 @@ export default function StreamFormModal() {
           </DialogTitle>
         </DialogHeader>
         <StreamForm
+          key={streamToEdit?.id ?? "new"}
           onClose={() => closeFormModal()}
           initialData={streamToEdit ?? undefined}
         />
