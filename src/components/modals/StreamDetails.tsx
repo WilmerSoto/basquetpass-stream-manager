@@ -13,8 +13,10 @@ import {
 import { useState } from "react";
 import Link from "next/link";
 import { calculateStreamStatus } from "@/utils/streamUtils";
+import { getEncoderUrl } from "@/utils/encoderUtils";
 import StatusBadge from "@/components/common/StatusBadge";
 import type { Stream } from "@/types/Stream";
+import { useStreamStore } from "@/store/useStreamStore";
 
 interface StreamDetailsProps {
   streamForInfo: Stream | null;
@@ -27,6 +29,7 @@ export default function StreamDetails({
 }: StreamDetailsProps) {
   const openFormModal = useModalStore((state) => state.openFormModal);
   const openDeleteModal = useModalStore((state) => state.openDeleteModal);
+  const encoderUrls = useStreamStore((state) => state.encoderUrls);
 
   const handleOpenEdit = () => {
     if (!streamForInfo) return;
@@ -114,40 +117,44 @@ export default function StreamDetails({
           </div>
           <div className="flex flex-col gap-1">
             <h2>Información de los Encoders:</h2>
-            {streamForInfo?.encoders?.map((stream, index) => (
-              <div key={index} className="flex items-start gap-2">
-                <div className="bg-accent w-fit border px-3 py-1.5 text-sm font-bold">
-                  {stream.number ?? ""}
+            {streamForInfo?.encoderNumbers.map((number) => {
+              const url = getEncoderUrl(encoderUrls, number);
+              if (!url) return null;
+
+              const copyId = `encoder-${number}`;
+              return (
+                <div key={number} className="flex items-start gap-2">
+                  <div className="bg-accent w-fit border px-3 py-1.5 text-sm font-bold">
+                    {number}
+                  </div>
+                  <Link
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-accent hover:bg-accent/50 block w-fit flex-1 truncate border px-3 py-1.5 text-sm hover:underline"
+                  >
+                    {url}
+                  </Link>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => handleCopy(url, copyId)}
+                  >
+                    {copiedId === copyId ? (
+                      <>
+                        <Check className="h-4 w-4 text-green-500" />
+                        <span>Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4" />
+                        <span>Copiar</span>
+                      </>
+                    )}
+                  </Button>
                 </div>
-                <Link
-                  href={stream.url ?? "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-accent hover:bg-accent/50 block w-fit flex-1 truncate border px-3 py-1.5 text-sm hover:underline"
-                >
-                  {stream.url ?? ""}
-                </Link>
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={() =>
-                    handleCopy(stream.url ?? "", `encoder-${stream.number}`)
-                  }
-                >
-                  {copiedId === `encoder-${stream.number}` ? (
-                    <>
-                      <Check className="h-4 w-4 text-green-500" />
-                      <span>Copiado!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4" />
-                      <span>Copiar</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
