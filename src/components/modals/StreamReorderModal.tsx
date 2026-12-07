@@ -1,5 +1,5 @@
 import { ArrowDownUp, GripVertical, Info } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,13 +27,58 @@ export default function StreamReorderModal() {
   );
   const canReorder = isClient && streams.length >= 2;
   const [open, setOpen] = useState(false);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{
+    streamId: string;
+    pointerId: number;
+  } | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const draggedId = drag?.streamId;
 
   function clearDrag() {
-    setDraggedId(null);
+    setDrag(null);
     setTargetId(null);
   }
+
+  useEffect(() => {
+    if (!drag) return;
+    const { pointerId, streamId } = drag;
+
+    function getDropTarget(event: PointerEvent) {
+      const row = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>("[data-stream-id]");
+      return row && listRef.current?.contains(row)
+        ? (row.dataset.streamId ?? null)
+        : null;
+    }
+
+    function trackPointer(event: PointerEvent) {
+      if (event.pointerId === pointerId) setTargetId(getDropTarget(event));
+    }
+
+    function drop(event: PointerEvent) {
+      if (event.pointerId !== pointerId) return;
+      const target = getDropTarget(event);
+      if (target) moveStream(streamId, target);
+      clearDrag();
+    }
+
+    function cancel(event: PointerEvent) {
+      if (event.pointerId === pointerId) clearDrag();
+    }
+
+    window.addEventListener("pointermove", trackPointer, true);
+    window.addEventListener("pointerup", drop, true);
+    window.addEventListener("pointercancel", cancel, true);
+    window.addEventListener("blur", clearDrag);
+    return () => {
+      window.removeEventListener("pointermove", trackPointer, true);
+      window.removeEventListener("pointerup", drop, true);
+      window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("blur", clearDrag);
+    };
+  }, [drag, moveStream]);
 
   return (
     <Dialog
@@ -47,9 +92,7 @@ export default function StreamReorderModal() {
       <DialogTrigger
         aria-disabled={!canReorder}
         render={
-          <Button
-            className="bg-yellow-500/30 text-yellow-500 hover:bg-yellow-500/40 aria-disabled:cursor-default aria-disabled:opacity-50"
-          />
+          <Button className="bg-yellow-500/30 text-yellow-500 hover:bg-yellow-500/40 aria-disabled:cursor-default aria-disabled:opacity-50" />
         }
       >
         <ArrowDownUp data-icon="inline-start" />
@@ -65,52 +108,30 @@ export default function StreamReorderModal() {
             arrastre. El orden se guarda al instante.
           </DialogDescription>
         </DialogHeader>
-        <ol className="space-y-2 overflow-y-auto">
+        <ol ref={listRef} className="space-y-2 overflow-y-auto select-none">
           {streams.map((stream, index) => (
             <li
               key={stream.id}
+              data-stream-id={stream.id}
               data-drop-target={
                 draggedId !== stream.id && targetId === stream.id
               }
               data-dragging={draggedId === stream.id}
               className="bg-card data-[drop-target=true]:border-primary flex min-w-0 items-center gap-2 rounded-md border p-2 data-[dragging=true]:opacity-50"
-              onDragOver={(event) => {
-                if (draggedId === null) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                setTargetId(stream.id);
-              }}
-              onDragLeave={(event) => {
-                if (
-                  event.relatedTarget instanceof Node &&
-                  event.currentTarget.contains(event.relatedTarget)
-                )
-                  return;
-                setTargetId((current) =>
-                  current === stream.id ? null : current,
-                );
-              }}
-              onDrop={(event) => {
-                if (draggedId === null) return;
-                event.preventDefault();
-                moveStream(draggedId, stream.id);
-                clearDrag();
-              }}
             >
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="cursor-grab active:cursor-grabbing"
+                className="cursor-grab touch-none active:cursor-grabbing"
                 aria-label={`Mover ${stream.title}, posición ${index + 1} de ${streams.length}`}
                 aria-keyshortcuts="ArrowUp ArrowDown"
-                draggable
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", stream.id);
-                  setDraggedId(stream.id);
+                onPointerDown={(event) => {
+                  if (!event.isPrimary || event.button !== 0 || drag) return;
+                  event.preventDefault();
+                  event.currentTarget.focus();
+                  setDrag({ streamId: stream.id, pointerId: event.pointerId });
                 }}
-                onDragEnd={clearDrag}
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
                     return;
