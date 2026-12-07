@@ -11,15 +11,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { useModalStore } from "@/store/useModalStore";
+import { StreamDetailsDialogContent } from "@/components/modals/StreamDetailsModal";
 import { useStreamStore } from "@/store/useStreamStore";
+import type { Stream } from "@/types/Stream";
 
 const subscribeToClient = () => () => {};
 
 export default function StreamReorderModal() {
   const streams = useStreamStore((state) => state.streams);
   const moveStream = useStreamStore((state) => state.moveStream);
-  const openInfoModal = useModalStore((state) => state.openInfoModal);
   const isClient = useSyncExternalStore(
     subscribeToClient,
     () => true,
@@ -27,6 +27,8 @@ export default function StreamReorderModal() {
   );
   const canReorder = isClient && streams.length >= 2;
   const [open, setOpen] = useState(false);
+  const [streamForDetails, setStreamForDetails] = useState<Stream | null>(null);
+  const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   const [drag, setDrag] = useState<{
     streamId: string;
     pointerId: number;
@@ -165,10 +167,10 @@ export default function StreamReorderModal() {
                 size="icon-sm"
                 aria-label={`Ver detalles de ${stream.title}`}
                 title="Ver detalles técnicos"
-                onClick={() => {
+                onClick={(event) => {
                   clearDrag();
-                  setOpen(false);
-                  openInfoModal(stream);
+                  detailsTrigger.current = event.currentTarget;
+                  setStreamForDetails(stream);
                 }}
               >
                 <Info />
@@ -179,6 +181,21 @@ export default function StreamReorderModal() {
         <DialogFooter>
           <DialogClose render={<Button />}>Listo</DialogClose>
         </DialogFooter>
+        <Dialog
+          open={streamForDetails !== null}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setStreamForDetails(null);
+          }}
+        >
+          <StreamDetailsDialogContent
+            stream={streamForDetails}
+            finalFocus={detailsTrigger}
+            onExitToAction={() => {
+              setStreamForDetails(null);
+              setOpen(false);
+            }}
+          />
+        </Dialog>
       </DialogContent>
     </Dialog>
   );

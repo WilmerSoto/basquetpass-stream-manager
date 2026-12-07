@@ -14,21 +14,29 @@ import { useState } from "react";
 import Link from "next/link";
 import { calculateStreamStatus } from "@/utils/streamUtils";
 import StatusBadge from "@/components/common/StatusBadge";
+import type { Stream } from "@/types/Stream";
 
-export default function StreamDetails() {
-  const { streamForInfo, closeInfoModal } = useModalStore();
+interface StreamDetailsProps {
+  streamForInfo: Stream | null;
+  onExitToAction: () => void;
+}
+
+export default function StreamDetails({
+  streamForInfo,
+  onExitToAction,
+}: StreamDetailsProps) {
   const openFormModal = useModalStore((state) => state.openFormModal);
   const openDeleteModal = useModalStore((state) => state.openDeleteModal);
 
   const handleOpenEdit = () => {
     if (!streamForInfo) return;
-    closeInfoModal();
+    onExitToAction();
     openFormModal(streamForInfo);
   };
 
   const handleOpenDelete = () => {
     if (!streamForInfo) return;
-    closeInfoModal();
+    onExitToAction();
     openDeleteModal(streamForInfo);
   };
 
