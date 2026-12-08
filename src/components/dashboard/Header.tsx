@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import TimezoneClock from "@/components/dashboard/TimezoneClock";
 import StreamReorderModal from "@/components/modals/StreamReorderModal";
+import EncoderBrowserButton from "@/components/dashboard/EncoderBrowserButton";
 import { useModalStore } from "@/store/useModalStore";
 import { useStreamStore } from "@/store/useStreamStore";
 import { useCurrentTime } from "@/utils/useCurrentTime";
@@ -48,6 +49,7 @@ export default function Header() {
       <div className="flex h-14 w-full items-center justify-between border-b px-4">
         <p className="text-xl font-extrabold">BASQUETPASS STREAM MANAGER</p>
         <div className="flex gap-5">
+          <EncoderBrowserButton />
           <StreamReorderModal />
           <Button variant={"destructive"} onClick={() => openDeleteAllModal()}>
             <Trash data-icon="inline-start" />
