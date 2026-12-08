@@ -64,7 +64,6 @@ async function createBrowserWindow() {
       }),
     );
     await ui.setAutoResize(true);
-    await main.onCloseRequested(() => browser.destroy());
     return browser;
   } catch (error) {
     await browser.destroy().catch(() => undefined);
