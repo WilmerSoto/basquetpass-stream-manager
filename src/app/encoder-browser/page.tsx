@@ -131,26 +131,29 @@ export default function EncoderBrowserPage() {
   };
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden">
-      <header className="bg-card flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <h1 className="mr-auto font-semibold">Navegador de encoders</h1>
-        <Button variant="outline" disabled={!active} onClick={goHome}>
+    <main className="flex h-dvh overflow-hidden">
+      <aside className="bg-card flex w-48 shrink-0 flex-col border-r p-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-auto min-h-8 w-full justify-start py-1.5 text-left text-xs whitespace-normal"
+          disabled={!active}
+          onClick={goHome}
+        >
           <Home data-icon="inline-start" />
           Volver al enlace original
         </Button>
         {(error || (homeError !== null && homeError === activeNumber)) && (
-          <p role="alert" className="text-destructive w-full text-sm">
+          <p role="alert" className="text-destructive mt-2 text-sm">
             {error
               ? "No se pudieron mostrar todas las pestañas."
               : "No se pudo volver al enlace original."}
           </p>
         )}
-      </header>
-      <div className="flex min-h-0 flex-1">
         {groups.length > 0 && (
           <nav
             aria-label="Encoders por partido"
-            className="bg-card w-44 shrink-0 space-y-4 overflow-y-auto border-r p-3 sm:w-56"
+            className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto"
           >
             {groups.map((group) => (
               <section
@@ -158,7 +161,10 @@ export default function EncoderBrowserPage() {
                 aria-label={group.title}
                 className="space-y-1"
               >
-                <h2 className="text-muted-foreground px-2 py-1 text-sm font-semibold break-words">
+                <h2
+                  className="text-muted-foreground truncate border-b px-2 py-1.5 text-sm font-semibold"
+                  title={group.title}
+                >
                   {group.title}
                 </h2>
                 {group.tabs.map((tab) => (
@@ -176,20 +182,20 @@ export default function EncoderBrowserPage() {
             ))}
           </nav>
         )}
-        <div
-          ref={areaRef}
-          data-slot="encoder-page-area"
-          className="min-w-0 flex-1"
-        >
-          {!error && !tabs && (
-            <p className="p-4" role="status">
-              Preparando pestañas…
-            </p>
-          )}
-          {!error && tabs?.length === 0 && (
-            <p className="p-4">No hay encoders asignados a los partidos.</p>
-          )}
-        </div>
+      </aside>
+      <div
+        ref={areaRef}
+        data-slot="encoder-page-area"
+        className="min-w-0 flex-1"
+      >
+        {!error && !tabs && (
+          <p className="p-4" role="status">
+            Preparando pestañas…
+          </p>
+        )}
+        {!error && tabs?.length === 0 && (
+          <p className="p-4">No hay encoders asignados a los partidos.</p>
+        )}
       </div>
     </main>
   );
