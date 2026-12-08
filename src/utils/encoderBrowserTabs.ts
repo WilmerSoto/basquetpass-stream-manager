@@ -1,5 +1,14 @@
 import type { Stream } from "@/types/Stream";
 
+export async function getEncoderViewLabel({
+  number,
+  url,
+}: Pick<EncoderTab, "number" | "url">) {
+  const key = new TextEncoder().encode(JSON.stringify([number, url]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
+  return `encoder-page-${Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export interface EncoderTab {
   number: string;
   url: string;

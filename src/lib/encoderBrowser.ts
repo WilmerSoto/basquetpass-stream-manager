@@ -8,12 +8,12 @@ import {
 } from "@tauri-apps/api/window";
 import {
   getEncoderTabChanges,
+  getEncoderViewLabel,
   type EncoderTab,
 } from "@/utils/encoderBrowserTabs";
 
 const BROWSER_WINDOW = "encoder-browser";
 const BROWSER_UI = "encoder-browser-ui";
-let nextWebviewId = 0;
 
 let browserWindow: Promise<Window> | undefined;
 
@@ -25,27 +25,23 @@ function created<T extends Pick<Window, "once">>(item: T): Promise<T> {
 }
 
 async function createBrowserWindow() {
-  const main = getCurrentWindow();
-  const mainView = getCurrentWebview();
-  const browser = await created(
-    new Window(BROWSER_WINDOW, {
-      title: "Navegador de encoders",
-      width: 1100,
-      height: 720,
-      minWidth: 560,
-      minHeight: 400,
-      visible: false,
-      focus: false,
-    }),
-  );
+  const existing = await Window.getByLabel(BROWSER_WINDOW);
+  const browser =
+    existing ??
+    (await created(
+      new Window(BROWSER_WINDOW, {
+        title: "Navegador de encoders",
+        width: 1100,
+        height: 720,
+        minWidth: 560,
+        minHeight: 400,
+        visible: false,
+        focus: false,
+      }),
+    ));
 
   try {
-    await browser.onCloseRequested(async (event) => {
-      event.preventDefault();
-      await browser.hide();
-      await main.setFocus();
-      await mainView.setFocus();
-    });
+    if (await Webview.getByLabel(BROWSER_UI)) return browser;
 
     const size = (await browser.innerSize()).toLogical(
       await browser.scaleFactor(),
@@ -66,7 +62,7 @@ async function createBrowserWindow() {
     await ui.setAutoResize(true);
     return browser;
   } catch (error) {
-    await browser.destroy().catch(() => undefined);
+    if (!existing) await browser.destroy().catch(() => undefined);
     throw error;
   }
 }
@@ -85,12 +81,36 @@ export async function openEncoderBrowser() {
   await browser.setFocus();
 }
 
+async function getBrowserPages() {
+  const candidates = (await Webview.getAll()).filter((view) =>
+    view.label.startsWith("encoder-page-"),
+  );
+  if (candidates.every((view) => typeof view.window.label === "string")) {
+    return candidates.filter((view) => view.window.label === BROWSER_WINDOW);
+  }
+
+  // Tauri 2.11 returns window_label, while its JS wrapper reads windowLabel.
+  const refs = await invoke<
+    { label: string; window_label?: string; windowLabel?: string }[]
+  >("plugin:webview|get_all_webviews");
+  const labels = new Set(
+    refs
+      .filter((ref) => (ref.window_label ?? ref.windowLabel) === BROWSER_WINDOW)
+      .map(({ label }) => label),
+  );
+  return candidates.filter((view) => labels.has(view.label));
+}
+
 async function createEncoderTab(
   browser: Window,
   tab: EncoderTab,
+  existingViews: Webview[],
 ): Promise<EncoderBrowserTab> {
+  const label = await getEncoderViewLabel(tab);
+  const existing = existingViews.find((view) => view.label === label);
+  if (existing) return { ...tab, view: existing };
   const view = await created(
-    new Webview(browser, `encoder-page-${nextWebviewId++}`, {
+    new Webview(browser, label, {
       url: tab.url,
       x: -1000,
       y: 0,
@@ -98,7 +118,14 @@ async function createEncoderTab(
       height: 1,
       focus: false,
     }),
-  );
+  ).catch(async (error) => {
+    // The previous UI may have submitted the same native creation before reloading.
+    const existing = (await getBrowserPages()).find(
+      (view) => view.label === label,
+    );
+    if (!existing) throw error;
+    return existing;
+  });
   try {
     await view.hide();
     return { ...tab, view };
@@ -126,6 +153,28 @@ export async function syncEncoderBrowserTabs(
   const browser = getCurrentWindow();
   const changes = getEncoderTabChanges([...openTabs.values()], desired);
   let failed = false;
+  const existingViews =
+    openTabs.size === 0 || changes.open.length ? await getBrowserPages() : [];
+
+  // On reload the React registry is empty, but the native children still exist.
+  if (openTabs.size === 0) {
+    const desiredLabels = new Set(
+      await Promise.all(desired.map(getEncoderViewLabel)),
+    );
+    const orphaned = existingViews.filter(
+      (view) => !desiredLabels.has(view.label),
+    );
+    await Promise.all(
+      orphaned.map(async (view) => {
+        try {
+          await view.close();
+        } catch (error) {
+          failed = true;
+          console.error("Falló el cierre de una pestaña de encoder", error);
+        }
+      }),
+    );
+  }
 
   for (const { number } of changes.close) {
     try {
@@ -141,7 +190,10 @@ export async function syncEncoderBrowserTabs(
     changes.open.map(async (tab) => {
       if (openTabs.has(tab.number)) return;
       try {
-        openTabs.set(tab.number, await createEncoderTab(browser, tab));
+        openTabs.set(
+          tab.number,
+          await createEncoderTab(browser, tab, existingViews),
+        );
       } catch (error) {
         failed = true;
         console.error("Falló la creación de una pestaña de encoder", error);

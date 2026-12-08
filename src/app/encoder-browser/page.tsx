@@ -2,7 +2,7 @@
 
 import { isTauri } from "@tauri-apps/api/core";
 import { Home } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   syncEncoderBrowserTabs,
@@ -17,6 +17,8 @@ import {
   groupEncoderTabs,
 } from "@/utils/encoderBrowserTabs";
 
+const ACTIVE_ENCODER_KEY = "encoder-browser-active-number";
+
 export default function EncoderBrowserPage() {
   const areaRef = useRef<HTMLDivElement>(null);
   const windowTasks = useRef(Promise.resolve());
@@ -29,10 +31,6 @@ export default function EncoderBrowserPage() {
   const [homeError, setHomeError] = useState<string | null>(null);
   const streams = useStreamStore((state) => state.streams);
   const encoderUrls = useStreamStore((state) => state.encoderUrls);
-  const desired = useMemo(
-    () => getEncoderTabs(streams, encoderUrls),
-    [streams, encoderUrls],
-  );
   const active = tabs?.find((tab) => tab.number === activeNumber);
 
   useEffect(() => {
@@ -53,16 +51,22 @@ export default function EncoderBrowserPage() {
     windowTasks.current = windowTasks.current.then(async () => {
       if (!current) return;
       try {
+        // The first render of a static export can still have the empty SSR snapshot.
+        const latest = useStreamStore.getState();
         const result = isTauri()
-          ? await syncEncoderBrowserTabs(openTabs.current, desired)
+          ? await syncEncoderBrowserTabs(
+              openTabs.current,
+              getEncoderTabs(latest.streams, latest.encoderUrls),
+            )
           : { tabs: [], failed: false };
         if (!current) return;
         const previous = visibleTabs.current;
         visibleTabs.current = result.tabs;
         setTabs(result.tabs);
         setSyncError(result.failed);
+        const saved = sessionStorage.getItem(ACTIVE_ENCODER_KEY);
         setActiveNumber((selected) =>
-          getActiveEncoderNumber(selected, previous, result.tabs),
+          getActiveEncoderNumber(selected ?? saved, previous, result.tabs),
         );
       } catch (cause) {
         console.error("Falló la sincronización de pestañas de encoders", cause);
@@ -72,7 +76,14 @@ export default function EncoderBrowserPage() {
     return () => {
       current = false;
     };
-  }, [desired]);
+  }, [streams, encoderUrls]);
+
+  useEffect(() => {
+    if (!tabs) return;
+    if (activeNumber !== null)
+      sessionStorage.setItem(ACTIVE_ENCODER_KEY, activeNumber);
+    else sessionStorage.removeItem(ACTIVE_ENCODER_KEY);
+  }, [activeNumber, tabs]);
 
   useEffect(() => {
     const area = areaRef.current;

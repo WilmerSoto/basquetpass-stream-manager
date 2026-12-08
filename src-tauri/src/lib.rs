@@ -9,10 +9,16 @@ pub fn run() {
       encoder_browser::navigate_encoder_home
     ])
     .on_window_event(|window, event| {
-      if window.label() == "main" {
-        if let WindowEvent::CloseRequested { api, .. } = event {
+      if let WindowEvent::CloseRequested { api, .. } = event {
+        if window.label() == "main" {
           api.prevent_close();
           window.app_handle().exit(0);
+        } else if window.label() == "encoder-browser" {
+          api.prevent_close();
+          let _ = window.hide();
+          if let Some(main) = window.app_handle().get_webview_window("main") {
+            let _ = main.set_focus();
+          }
         }
       }
     })

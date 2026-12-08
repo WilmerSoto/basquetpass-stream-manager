@@ -4,6 +4,7 @@ import {
   getActiveEncoderNumber,
   getEncoderTabChanges,
   getEncoderTabs,
+  getEncoderViewLabel,
   groupEncoderTabs,
 } from "../src/utils/encoderBrowserTabs.ts";
 
@@ -50,6 +51,24 @@ test("ignores repeat assignments and missing or invalid catalog URLs", () => {
 });
 
 const url = (number) => `https://example.test/${number}`;
+
+test("uses a stable native label for a number and URL across UI reloads", async () => {
+  const original = {
+    number: "7",
+    url: "https://example.test/encoder?session=example",
+  };
+  const label = await getEncoderViewLabel(original);
+  assert.match(label, /^encoder-page-[0-9a-f]{64}$/);
+  assert.equal(await getEncoderViewLabel({ ...original }), label);
+  assert.notEqual(
+    await getEncoderViewLabel({ ...original, number: "8" }),
+    label,
+  );
+  assert.notEqual(
+    await getEncoderViewLabel({ ...original, url: url("new") }),
+    label,
+  );
+});
 const tab = (number, match = "A") => ({
   number,
   url: url(number),
