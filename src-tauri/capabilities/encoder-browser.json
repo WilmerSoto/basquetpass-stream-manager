@@ -13,6 +13,7 @@
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:webview:allow-create-webview",
+    "core:webview:allow-webview-close",
     "core:webview:allow-set-webview-auto-resize",
     "core:webview:allow-set-webview-position",
     "core:webview:allow-set-webview-size",

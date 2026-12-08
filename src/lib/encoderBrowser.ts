@@ -5,11 +5,14 @@ import {
   LogicalSize,
   Window,
 } from "@tauri-apps/api/window";
-import { getPrototypeEncoderTabs } from "@/utils/encoderBrowserTabs";
-import { useStreamStore } from "@/store/useStreamStore";
+import {
+  getEncoderTabChanges,
+  type EncoderTab,
+} from "@/utils/encoderBrowserTabs";
 
 const BROWSER_WINDOW = "encoder-browser";
 const BROWSER_UI = "encoder-browser-ui";
+let nextWebviewId = 0;
 
 let browserWindow: Promise<Window> | undefined;
 
@@ -30,6 +33,7 @@ async function createBrowserWindow() {
       minWidth: 560,
       minHeight: 400,
       visible: false,
+      focus: false,
     }),
   );
 
@@ -52,6 +56,7 @@ async function createBrowserWindow() {
         y: 0,
         width: size.width,
         height: size.height,
+        focus: false,
       }),
     );
     await ui.setAutoResize(true);
@@ -63,49 +68,86 @@ async function createBrowserWindow() {
   }
 }
 
-export async function openEncoderBrowser() {
+export function prepareEncoderBrowser() {
   browserWindow ??= createBrowserWindow().catch((error) => {
     browserWindow = undefined;
     throw error;
   });
-  const browser = await browserWindow;
+  return browserWindow;
+}
+
+export async function openEncoderBrowser() {
+  const browser = await prepareEncoderBrowser();
   await browser.show();
   await browser.setFocus();
 }
 
-async function createEncoderTabs() {
-  const { streams, encoderUrls } = useStreamStore.getState();
-  const tabs = getPrototypeEncoderTabs(streams, encoderUrls);
-  const browser = getCurrentWindow();
-
-  return Promise.all(
-    tabs.map(async (tab, index) => {
-      const view = await created(
-        new Webview(browser, `encoder-page-${index}`, {
-          url: tab.url,
-          x: -1000,
-          y: 0,
-          width: 1,
-          height: 1,
-          focus: false,
-        }),
-      );
-      await view.hide();
-      return { ...tab, view };
+async function createEncoderTab(
+  browser: Window,
+  tab: EncoderTab,
+): Promise<EncoderBrowserTab> {
+  const view = await created(
+    new Webview(browser, `encoder-page-${nextWebviewId++}`, {
+      url: tab.url,
+      x: -1000,
+      y: 0,
+      width: 1,
+      height: 1,
+      focus: false,
     }),
   );
+  try {
+    await view.hide();
+    return { ...tab, view };
+  } catch (error) {
+    await view.close().catch(() => undefined);
+    throw error;
+  }
 }
 
-export type EncoderBrowserTab = Awaited<
-  ReturnType<typeof createEncoderTabs>
->[number];
+export type EncoderBrowserTab = EncoderTab & { view: Webview };
 
-let encoderTabs: ReturnType<typeof createEncoderTabs> | undefined;
+export async function syncEncoderBrowserTabs(
+  openTabs: Map<string, EncoderBrowserTab>,
+  desired: EncoderTab[],
+) {
+  if (getCurrentWebview().label !== BROWSER_UI)
+    return { tabs: [], failed: false };
+  const browser = getCurrentWindow();
+  const changes = getEncoderTabChanges([...openTabs.values()], desired);
+  let failed = false;
 
-export function getEncoderBrowserTabs() {
-  if (getCurrentWebview().label !== BROWSER_UI) return Promise.resolve([]);
-  encoderTabs ??= createEncoderTabs();
-  return encoderTabs;
+  for (const { number } of changes.close) {
+    try {
+      await openTabs.get(number)?.view.close();
+      openTabs.delete(number);
+    } catch (error) {
+      failed = true;
+      console.error("Falló el cierre de una pestaña de encoder", error);
+    }
+  }
+
+  await Promise.all(
+    changes.open.map(async (tab) => {
+      if (openTabs.has(tab.number)) return;
+      try {
+        openTabs.set(tab.number, await createEncoderTab(browser, tab));
+      } catch (error) {
+        failed = true;
+        console.error("Falló la creación de una pestaña de encoder", error);
+      }
+    }),
+  );
+
+  const tabs = desired.flatMap((tab) => {
+    const open = openTabs.get(tab.number);
+    if (open?.url !== tab.url) return [];
+    const updated = { ...tab, view: open.view };
+    openTabs.set(tab.number, updated);
+    return [updated];
+  });
+
+  return { tabs, failed };
 }
 
 export async function showEncoderTab(
@@ -114,7 +156,9 @@ export async function showEncoderTab(
   area: Pick<DOMRect, "x" | "y" | "width" | "height">,
 ) {
   await Promise.all(
-    tabs.filter((tab) => tab !== active).map((tab) => tab.view.hide()),
+    tabs
+      .filter((tab) => tab.view !== active.view)
+      .map((tab) => tab.view.hide()),
   );
   await active.view.setPosition(new LogicalPosition(area.x, area.y));
   await active.view.setSize(

@@ -1,11 +1,14 @@
 "use client";
 
 import { isTauri } from "@tauri-apps/api/core";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { openEncoderBrowser } from "@/lib/encoderBrowser";
+import {
+  openEncoderBrowser,
+  prepareEncoderBrowser,
+} from "@/lib/encoderBrowser";
 import { useStreamStore } from "@/store/useStreamStore";
-import { getPrototypeEncoderTabs } from "@/utils/encoderBrowserTabs";
+import { getEncoderTabs } from "@/utils/encoderBrowserTabs";
 
 const subscribe = () => () => undefined;
 const isWindowsDesktop = () =>
@@ -22,8 +25,17 @@ export default function EncoderBrowserButton() {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const hasEncoders = getEncoderTabs(streams, urls).length > 0;
+
+  useEffect(() => {
+    if (desktop && hasEncoders) {
+      void prepareEncoderBrowser().catch((error) => {
+        console.error("Falló la preparación del navegador de encoders", error);
+      });
+    }
+  }, [desktop, hasEncoders]);
+
   if (!desktop) return null;
-  const hasEncoders = getPrototypeEncoderTabs(streams, urls).length > 0;
 
   const open = async () => {
     setOpening(true);

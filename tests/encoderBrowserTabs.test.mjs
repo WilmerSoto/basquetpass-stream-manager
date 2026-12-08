@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getPrototypeEncoderTabs } from "../src/utils/encoderBrowserTabs.ts";
+import {
+  getActiveEncoderNumber,
+  getEncoderTabChanges,
+  getEncoderTabs,
+} from "../src/utils/encoderBrowserTabs.ts";
 
-test("takes at most two encoders in match order and keeps their titles", () => {
-  const tabs = getPrototypeEncoderTabs(
+test("takes all encoders in match order and keeps their titles", () => {
+  const tabs = getEncoderTabs(
     [
-      { title: "Partido A", encoderNumbers: ["77"] },
-      { title: "Partido B", encoderNumbers: ["32", "40"] },
+      { id: "a", title: "Partido A", encoderNumbers: ["77"] },
+      { id: "b", title: "Partido B", encoderNumbers: ["32", "40"] },
     ],
     {
       32: "http://example.test/32",
@@ -20,13 +24,20 @@ test("takes at most two encoders in match order and keeps their titles", () => {
     [
       ["77", "Partido A"],
       ["32", "Partido B"],
+      ["40", "Partido B"],
     ],
   );
 });
 
 test("ignores repeat assignments and missing or invalid catalog URLs", () => {
-  const tabs = getPrototypeEncoderTabs(
-    [{ title: "Partido A", encoderNumbers: ["1", "2", "3", "3", "4"] }],
+  const tabs = getEncoderTabs(
+    [
+      {
+        id: "a",
+        title: "Partido A",
+        encoderNumbers: ["1", "2", "3", "3", "4"],
+      },
+    ],
     { 1: "local", 2: "file:///local.html", 3: "https://example.test/3" },
   );
 
@@ -34,5 +45,37 @@ test("ignores repeat assignments and missing or invalid catalog URLs", () => {
     tabs.map(({ number }) => number),
     ["3"],
   );
-  assert.deepEqual(getPrototypeEncoderTabs([], {}), []);
+  assert.deepEqual(getEncoderTabs([], {}), []);
+});
+
+const url = (number) => `https://example.test/${number}`;
+const tab = (number, match = "A") => ({
+  number,
+  url: url(number),
+  matchId: match,
+  match,
+});
+
+test("title or order changes leave existing webviews alone", () => {
+  const previous = [tab("1"), tab("2", "B")];
+  const next = [tab("2", "B"), { ...tab("1"), match: "Final" }];
+  assert.deepEqual(getEncoderTabChanges(previous, next), {
+    close: [],
+    open: [],
+  });
+  assert.equal(getActiveEncoderNumber("1", previous, next), "1");
+});
+
+test("opens only additions and replacements, closes removals, and keeps the next selection", () => {
+  const previous = [tab("1"), tab("2"), tab("3")];
+  const replacement = { ...tab("2"), url: url("2-new") };
+  const next = [replacement, tab("3"), tab("4", "B")];
+  assert.deepEqual(getEncoderTabChanges(previous, next), {
+    close: [tab("1"), tab("2")],
+    open: [replacement, tab("4", "B")],
+  });
+  assert.equal(getActiveEncoderNumber("2", previous, next), "2");
+  assert.equal(getActiveEncoderNumber("1", previous, next), "2");
+  assert.deepEqual(getEncoderTabChanges(next, []), { close: next, open: [] });
+  assert.equal(getActiveEncoderNumber("2", next, []), null);
 });
