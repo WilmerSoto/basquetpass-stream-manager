@@ -49,6 +49,23 @@ export function getEncoderTabChanges(
   };
 }
 
+export function groupEncoderTabs<T extends EncoderTab>(tabs: T[]) {
+  const groups = new Map<string, { id: string; title: string; tabs: T[] }>();
+
+  for (const tab of tabs) {
+    const group = groups.get(tab.matchId);
+    if (group) group.tabs.push(tab);
+    else
+      groups.set(tab.matchId, {
+        id: tab.matchId,
+        title: tab.match,
+        tabs: [tab],
+      });
+  }
+
+  return [...groups.values()];
+}
+
 export function getActiveEncoderNumber(
   selected: string | null,
   previous: EncoderTab[],

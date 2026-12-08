@@ -1,4 +1,5 @@
 import { Webview, getCurrentWebview } from "@tauri-apps/api/webview";
+import { invoke } from "@tauri-apps/api/core";
 import {
   getCurrentWindow,
   LogicalPosition,
@@ -25,6 +26,7 @@ function created<T extends Pick<Window, "once">>(item: T): Promise<T> {
 
 async function createBrowserWindow() {
   const main = getCurrentWindow();
+  const mainView = getCurrentWebview();
   const browser = await created(
     new Window(BROWSER_WINDOW, {
       title: "Navegador de encoders",
@@ -41,6 +43,8 @@ async function createBrowserWindow() {
     await browser.onCloseRequested(async (event) => {
       event.preventDefault();
       await browser.hide();
+      await main.setFocus();
+      await mainView.setFocus();
     });
 
     const size = (await browser.innerSize()).toLogical(
@@ -106,6 +110,13 @@ async function createEncoderTab(
 }
 
 export type EncoderBrowserTab = EncoderTab & { view: Webview };
+
+export function returnToEncoderHome(tab: EncoderBrowserTab) {
+  return invoke<void>("navigate_encoder_home", {
+    label: tab.view.label,
+    url: tab.url,
+  });
+}
 
 export async function syncEncoderBrowserTabs(
   openTabs: Map<string, EncoderBrowserTab>,

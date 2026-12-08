@@ -2,6 +2,7 @@
 
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   openEncoderBrowser,
@@ -53,17 +54,9 @@ export default function EncoderBrowserButton() {
   return (
     <div className="flex items-center gap-2">
       {failed && <span role="alert">No se pudo abrir el navegador.</span>}
-      <Button
-        variant="outline"
-        disabled={opening || !hasEncoders}
-        title={
-          hasEncoders
-            ? undefined
-            : "Asigna un encoder a un partido para probar el navegador"
-        }
-        onClick={() => void open()}
-      >
-        {opening ? "Abriendo…" : "Probar navegador"}
+      <Button variant="outline" disabled={opening} onClick={() => void open()}>
+        <Globe data-icon="inline-start" />
+        {opening ? "Abriendo…" : "Navegador"}
       </Button>
     </div>
   );

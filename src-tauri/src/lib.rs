@@ -1,6 +1,11 @@
+mod encoder_browser;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![
+      encoder_browser::navigate_encoder_home
+    ])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

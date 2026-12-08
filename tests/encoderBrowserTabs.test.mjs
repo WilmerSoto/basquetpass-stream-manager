@@ -4,6 +4,7 @@ import {
   getActiveEncoderNumber,
   getEncoderTabChanges,
   getEncoderTabs,
+  groupEncoderTabs,
 } from "../src/utils/encoderBrowserTabs.ts";
 
 test("takes all encoders in match order and keeps their titles", () => {
@@ -54,6 +55,16 @@ const tab = (number, match = "A") => ({
   url: url(number),
   matchId: match,
   match,
+});
+
+test("groups encoders by match ID, even if two matches have the same title", () => {
+  const first = { ...tab("1", "first"), match: "Final" };
+  const second = { ...tab("2", "second"), match: "Final" };
+  const third = { ...tab("3", "first"), match: "Final" };
+  assert.deepEqual(groupEncoderTabs([first, second, third]), [
+    { id: "first", title: "Final", tabs: [first, third] },
+    { id: "second", title: "Final", tabs: [second] },
+  ]);
 });
 
 test("title or order changes leave existing webviews alone", () => {
