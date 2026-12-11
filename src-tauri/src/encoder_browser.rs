@@ -1,27 +1,4 @@
-use tauri::{Manager, Url, Webview};
-
-const BROWSER_WINDOW: &str = "encoder-browser";
-const BROWSER_UI: &str = "encoder-browser-ui";
-const ENCODER_PAGE_PREFIX: &str = "encoder-page-";
-
-#[tauri::command]
-pub fn navigate_encoder_home(source: Webview, label: String, url: String) -> Result<(), String> {
-  if source.label() != BROWSER_UI || source.window().label() != BROWSER_WINDOW {
-    return Err("Vista del navegador no autorizada.".into());
-  }
-
-  let target = source
-    .app_handle()
-    .get_webview(&label)
-    .filter(|view| {
-      view.label().starts_with(ENCODER_PAGE_PREFIX) && view.window().label() == BROWSER_WINDOW
-    })
-    .ok_or("No se encontró la pestaña del encoder.")?;
-
-  target
-    .navigate(encoder_url(&url)?)
-    .map_err(|error| error.to_string())
-}
+use tauri::Url;
 
 fn encoder_url(url: &str) -> Result<Url, String> {
   let url = Url::parse(url).map_err(|_| "El enlace del encoder no es válido.")?;
