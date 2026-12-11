@@ -186,20 +186,16 @@ export async function syncEncoderBrowserTabs(
     }
   }
 
-  await Promise.all(
-    changes.open.map(async (tab) => {
-      if (openTabs.has(tab.number)) return;
-      try {
-        openTabs.set(
-          tab.number,
-          await createEncoderTab(browser, tab, existingViews),
-        );
-      } catch (error) {
-        failed = true;
-        console.error("Falló la creación de una pestaña de encoder", error);
-      }
-    }),
-  );
+  // Wait for each native WebView2 creation before requesting the next one.
+  for (const tab of changes.open) {
+    if (openTabs.has(tab.number)) continue;
+    try {
+      openTabs.set(tab.number, await createEncoderTab(browser, tab, existingViews));
+    } catch (error) {
+      failed = true;
+      console.error("Falló la creación de una pestaña de encoder", error);
+    }
+  }
 
   const tabs = desired.flatMap((tab) => {
     const open = openTabs.get(tab.number);
