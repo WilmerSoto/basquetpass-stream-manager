@@ -5,6 +5,7 @@ import { Home } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
+  closeBrowserWhenDashboardIsDestroyed,
   syncEncoderBrowserTabs,
   showEncoderTab,
   returnToEncoderHome,
@@ -29,9 +30,21 @@ export default function EncoderBrowserPage() {
   const [syncError, setSyncError] = useState(false);
   const [layoutError, setLayoutError] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
+  const [goingHome, setGoingHome] = useState(false);
   const streams = useStreamStore((state) => state.streams);
   const encoderUrls = useStreamStore((state) => state.encoderUrls);
   const active = tabs?.find((tab) => tab.number === activeNumber);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listener = closeBrowserWhenDashboardIsDestroyed();
+    void listener.catch((error) =>
+      console.error("Falló el monitoreo de la ventana principal", error),
+    );
+    return () => {
+      void listener.then((unlisten) => unlisten?.()).catch(() => undefined);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -128,15 +141,24 @@ export default function EncoderBrowserPage() {
   const groups = tabs ? groupEncoderTabs(tabs) : [];
 
   const goHome = () => {
-    if (!active) return;
+    if (!active || goingHome) return;
+    setGoingHome(true);
     setHomeError(null);
     windowTasks.current = windowTasks.current.then(async () => {
-      if (openTabs.current.get(active.number)?.view !== active.view) return;
       try {
-        await returnToEncoderHome(active);
+        if (!visibleTabs.current.includes(active)) return;
+        const replacement = await returnToEncoderHome(openTabs.current, active);
+        if (!replacement) return;
+        const next = visibleTabs.current.map((tab) =>
+          tab === active ? replacement : tab,
+        );
+        visibleTabs.current = next;
+        setTabs(next);
       } catch (cause) {
         console.error("Falló el regreso al enlace del encoder", cause);
         setHomeError(active.number);
+      } finally {
+        setGoingHome(false);
       }
     });
   };
@@ -148,11 +170,13 @@ export default function EncoderBrowserPage() {
           variant="outline"
           size="sm"
           className="h-auto min-h-8 w-full justify-start py-1.5 text-left text-xs whitespace-normal"
-          disabled={!active}
+          disabled={!active || goingHome}
           onClick={goHome}
         >
           <Home data-icon="inline-start" />
-          Volver al enlace original
+          {homeError !== null && homeError === activeNumber
+            ? "Reintentar volver al enlace original"
+            : "Volver al enlace original"}
         </Button>
         {(error || (homeError !== null && homeError === activeNumber)) && (
           <p role="alert" className="text-destructive mt-2 text-sm">

@@ -1,11 +1,13 @@
 import { Webview, getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
+import { TauriEvent } from "@tauri-apps/api/event";
 import {
   getCurrentWindow,
   LogicalPosition,
   LogicalSize,
   Window,
 } from "@tauri-apps/api/window";
+import { initializeDashboardWindow } from "@/lib/dashboardWindow";
 import {
   getEncoderTabChanges,
   getEncoderViewLabel,
@@ -25,6 +27,8 @@ function created<T extends Pick<Window, "once">>(item: T): Promise<T> {
 }
 
 async function createBrowserWindow() {
+  await initializeDashboardWindow();
+  const dashboard = getCurrentWindow();
   const existing = await Window.getByLabel(BROWSER_WINDOW);
   const browser =
     existing ??
@@ -40,7 +44,20 @@ async function createBrowserWindow() {
       }),
     ));
 
+  let unlisten: (() => void) | undefined;
   try {
+    unlisten = await browser.onCloseRequested(async (event) => {
+      event.preventDefault();
+      try {
+        await browser.hide();
+        await dashboard.setFocus();
+      } catch (error) {
+        console.error("Falló el cierre de la ventana de encoders", error);
+      }
+    });
+    await browser.once(TauriEvent.WINDOW_DESTROYED, () => {
+      browserWindow = undefined;
+    });
     if (await Webview.getByLabel(BROWSER_UI)) return browser;
 
     const size = (await browser.innerSize()).toLogical(
@@ -62,9 +79,36 @@ async function createBrowserWindow() {
     await ui.setAutoResize(true);
     return browser;
   } catch (error) {
+    unlisten?.();
     if (!existing) await browser.destroy().catch(() => undefined);
     throw error;
   }
+}
+
+export async function restoreEncoderBrowserCloseHandler() {
+  if (await Window.getByLabel(BROWSER_WINDOW)) await prepareEncoderBrowser();
+}
+
+export async function closeBrowserWhenDashboardIsDestroyed() {
+  if (getCurrentWebview().label !== BROWSER_UI) return;
+  const browser = getCurrentWindow();
+  const dashboard = await Window.getByLabel("main");
+  const closeBrowser = () => {
+    void browser.destroy().catch((error) => {
+      console.error("Falló el cierre de la ventana de encoders", error);
+    });
+  };
+
+  if (!dashboard) {
+    closeBrowser();
+    return;
+  }
+  const unlisten = await dashboard.once(
+    TauriEvent.WINDOW_DESTROYED,
+    closeBrowser,
+  );
+  if (!(await Window.getByLabel("main"))) closeBrowser();
+  return unlisten;
 }
 
 export function prepareEncoderBrowser() {
@@ -137,11 +181,20 @@ async function createEncoderTab(
 
 export type EncoderBrowserTab = EncoderTab & { view: Webview };
 
-export function returnToEncoderHome(tab: EncoderBrowserTab) {
-  return invoke<void>("navigate_encoder_home", {
-    label: tab.view.label,
-    url: tab.url,
-  });
+export async function returnToEncoderHome(
+  openTabs: Map<string, EncoderBrowserTab>,
+  tab: EncoderBrowserTab,
+) {
+  const current = openTabs.get(tab.number);
+  if (current && current.view !== tab.view) return;
+  if (current) {
+    await current.view.close();
+    openTabs.delete(tab.number);
+  }
+
+  const replacement = await createEncoderTab(getCurrentWindow(), tab, []);
+  openTabs.set(tab.number, replacement);
+  return replacement;
 }
 
 export async function syncEncoderBrowserTabs(
@@ -186,20 +239,19 @@ export async function syncEncoderBrowserTabs(
     }
   }
 
-  await Promise.all(
-    changes.open.map(async (tab) => {
-      if (openTabs.has(tab.number)) return;
-      try {
-        openTabs.set(
-          tab.number,
-          await createEncoderTab(browser, tab, existingViews),
-        );
-      } catch (error) {
-        failed = true;
-        console.error("Falló la creación de una pestaña de encoder", error);
-      }
-    }),
-  );
+  // Wait for each native WebView2 creation before requesting the next one.
+  for (const tab of changes.open) {
+    if (openTabs.has(tab.number)) continue;
+    try {
+      openTabs.set(
+        tab.number,
+        await createEncoderTab(browser, tab, existingViews),
+      );
+    } catch (error) {
+      failed = true;
+      console.error("Falló la creación de una pestaña de encoder", error);
+    }
+  }
 
   const tabs = desired.flatMap((tab) => {
     const open = openTabs.get(tab.number);
